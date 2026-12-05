@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"syscall"
@@ -375,7 +376,7 @@ func move(src, dst string) error {
 		return err
 	}
 	err := os.Rename(src, dst)
-	if err == nil || !errors.Is(err, syscall.EXDEV) {
+	if err == nil || !crossDevice(err) {
 		return err
 	}
 	in, err := os.Open(src)
@@ -402,6 +403,16 @@ func move(src, dst string) error {
 		return err
 	}
 	return os.Remove(src)
+}
+
+// crossDevice informa se o rename falhou por src e dst estarem em sistemas de
+// arquivos diferentes: EXDEV no Unix, ERROR_NOT_SAME_DEVICE (17) no Windows,
+// onde o %TEMP% fica no C: e a pasta de música pode estar em outro disco.
+func crossDevice(err error) bool {
+	if errors.Is(err, syscall.EXDEV) {
+		return true
+	}
+	return runtime.GOOS == "windows" && errors.Is(err, syscall.Errno(17))
 }
 
 func (r *Runner) writeM3U(results []Result, lists []*spotify.List) ([]string, error) {
