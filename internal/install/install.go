@@ -81,7 +81,7 @@ func (in *Installer) samePath(a, b string) bool {
 
 // OnPath informa se dir está no PATH.
 func (in *Installer) OnPath(dir string) bool {
-	want := filepath.Clean(dir)
+	want := cleanReal(dir)
 	sep := ":"
 	if in.windows() {
 		sep = ";"
@@ -95,7 +95,7 @@ func (in *Installer) OnPath(dir string) bool {
 		if d == "~" || strings.HasPrefix(d, "~/") || (in.windows() && strings.HasPrefix(d, `~\`)) {
 			d = in.Home + d[1:]
 		}
-		if in.samePath(filepath.Clean(d), want) {
+		if in.samePath(cleanReal(d), want) {
 			return true
 		}
 	}
@@ -105,14 +105,14 @@ func (in *Installer) OnPath(dir string) bool {
 // Installed informa se o binário em uso é o instalado em DefaultDir e se a
 // pasta está no PATH — aí não há o que oferecer.
 func (in *Installer) Installed() bool {
-	return in.samePath(in.Self, cleanReal(in.Target())) && in.OnPath(in.DefaultDir())
+	return in.samePath(cleanReal(in.Self), cleanReal(in.Target())) && in.OnPath(in.DefaultDir())
 }
 
 // Copy instala Self em Target: grava ao lado e renomeia por cima (troca
 // atômica, mesmo com uma versão antiga em execução).
 func (in *Installer) Copy() (dst string, already bool, err error) {
 	dst = in.Target()
-	if in.samePath(in.Self, cleanReal(dst)) {
+	if in.samePath(cleanReal(in.Self), cleanReal(dst)) {
 		return dst, true, nil
 	}
 	if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
