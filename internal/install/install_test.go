@@ -100,6 +100,12 @@ func TestWindowsLayout(t *testing.T) {
 	if in.OnPath(dir) {
 		t.Error("não deveria achar a pasta no PATH")
 	}
+	// "~" no meio é nome curto do Windows (8.3), não a home.
+	short := &Installer{GOOS: "windows", Home: `C:\Users\runneradmin`, AppLocal: `C:\Users\RUNNER~1\AppData\Local`}
+	short.PathEnv = `C:\Windows;` + short.DefaultDir()
+	if !short.OnPath(short.DefaultDir()) {
+		t.Errorf("deveria achar %s no PATH", short.DefaultDir())
+	}
 	if where, line := in.PathHint(dir); where != "PATH do usuário" || line != dir {
 		t.Errorf("PathHint = %q, %q", where, line)
 	}

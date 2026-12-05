@@ -90,7 +90,11 @@ func (in *Installer) OnPath(dir string) bool {
 		if d == "" {
 			continue
 		}
-		d = strings.Replace(d, "~", in.Home, 1)
+		// Só o "~" do começo é a home: no meio, é parte de um nome curto
+		// do Windows (C:\Users\RUNNER~1\...).
+		if d == "~" || strings.HasPrefix(d, "~/") || (in.windows() && strings.HasPrefix(d, `~\`)) {
+			d = in.Home + d[1:]
+		}
 		if in.samePath(filepath.Clean(d), want) {
 			return true
 		}
