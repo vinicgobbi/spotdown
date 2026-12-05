@@ -3,11 +3,13 @@
 # ser movida para outro código; o SHA, não. O Dependabot propõe as
 # atualizações (.github/dependabot.yml).
 #
-#   1. test    — go vet, go test, staticcheck e govulncheck
+#   1. test    — go vet, go test e staticcheck no Linux e no Windows, e
+#                govulncheck
 #   2. bump    — commitizen calcula a próxima versão pelos Conventional Commits,
 #                atualiza o CHANGELOG.md, cria o commit "bump: ..." e a tag vX.Y.Z
 #                (se não houver commit feat/fix/BREAKING, não há release)
-#   3. build   — compila os binários estáticos (amd64 e arm64), gera o atestado
+#   3. build   — compila os binários estáticos (Linux e Windows, amd64 e
+#                arm64), gera o atestado
 #                de proveniência (verificável com "gh attestation verify") e
 #                sobe tudo como artefato
 #   4. release — publica a release da tag e apaga os artefatos
@@ -30,18 +32,24 @@ jobs:
     # O commit "bump:" criado pelo próprio workflow não dispara nova release.
     # Disparado à mão, só vale na main (senão criaria tag/release de outra branch).
     if: ${{ github.ref == 'refs/heads/main' && !startsWith(github.event.head_commit.message, 'bump:') }}
-    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
         with:
           go-version-file: go.mod
       # ffmpeg para os testes de tags (sem ele, esses testes são pulados).
-      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
+      - if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
       - run: go vet ./...
       - run: go test ./...
       - run: go run honnef.co/go/tools/cmd/staticcheck@v0.8.2 ./...
-      - run: go run golang.org/x/vuln/cmd/govulncheck@v1.9.0 ./...
+      - if: runner.os == 'Linux'
+        run: go run golang.org/x/vuln/cmd/govulncheck@v1.9.0 ./...
 
   bump:
     needs: test
@@ -97,25 +105,31 @@ jobs:
       - name: Compilar
         env:
           CGO_ENABLED: "0"
-          GOOS: linux
           VERSION: v${{ needs.bump.outputs.version }}
+        # Nomes como em update.AssetName: spotdown-<os>-<arch>[.exe].
         run: |
           mkdir -p dist
-          for arch in amd64 arm64; do
-            GOARCH=$arch go build -trimpath -ldflags "-s -w -X main.version=$VERSION" \
-              -o "dist/spotdown-linux-$arch" ./cmd/spotdown
+          for os in linux windows; do
+            ext=""
+            if [ "$os" = windows ]; then ext=".exe"; fi
+            for arch in amd64 arm64; do
+              GOOS=$os GOARCH=$arch go build -trimpath -ldflags "-s -w -X main.version=$VERSION" \
+                -o "dist/spotdown-$os-$arch$ext" ./cmd/spotdown
+            done
           done
           cd dist
-          for f in spotdown-linux-*; do sha256sum "$f" > "$f.sha256"; done
+          for f in spotdown-*; do sha256sum "$f" > "$f.sha256"; done
       - name: Atestado de proveniência
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
           subject-path: |
             dist/spotdown-linux-amd64
             dist/spotdown-linux-arm64
+            dist/spotdown-windows-amd64.exe
+            dist/spotdown-windows-arm64.exe
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: spotdown-linux
+          name: spotdown-bin
           path: dist/
           retention-days: 1
 
@@ -139,10 +153,10 @@ jobs:
             --repo "$GITHUB_REPOSITORY" \
             --title "$TAG" \
             --notes-file dist/release-notes.md \
-            dist/spotdown-linux-*
+            dist/spotdown-*
       - name: Apagar artefatos da action
         uses: geekyeggo/delete-artifact@176a747ab7e287e3ff4787bf8a148716375ca118 # v6.0.0
         with:
           name: |
-            spotdown-linux
+            spotdown-bin
             release-notes
