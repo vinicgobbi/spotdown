@@ -3,6 +3,7 @@ package install
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -28,7 +29,7 @@ func TestCopyAndInstalled(t *testing.T) {
 	}
 	b, _ := os.ReadFile(dst)
 	st, _ := os.Stat(dst)
-	if string(b) != "binario v1" || st.Mode().Perm() != 0o755 {
+	if string(b) != "binario v1" || (runtime.GOOS != "windows" && st.Mode().Perm() != 0o755) {
 		t.Fatalf("conteúdo %q modo %v", b, st.Mode())
 	}
 
@@ -76,5 +77,52 @@ func TestAddToShellRCOnce(t *testing.T) {
 	b, _ := os.ReadFile(file)
 	if strings.Count(string(b), line) != 1 || !strings.HasPrefix(string(b), "alias x=y\n") {
 		t.Errorf("rc:\n%s", b)
+	}
+}
+
+func TestWindowsLayout(t *testing.T) {
+	appLocal := t.TempDir()
+	dir := filepath.Join(appLocal, "Programs", "spotdown")
+	var got []string
+	in := &Installer{
+		GOOS: "windows", Home: t.TempDir(), AppLocal: appLocal,
+		PathEnv:  `C:\Windows;` + strings.ToUpper(dir) + `;`,
+		UserPath: func(d string) (bool, error) { got = append(got, d); return true, nil },
+	}
+	if in.DefaultDir() != dir || in.Target() != filepath.Join(dir, "spotdown.exe") {
+		t.Fatalf("dir=%s target=%s", in.DefaultDir(), in.Target())
+	}
+	// PATH separado por ";" e sem diferenciar maiúsculas.
+	if !in.OnPath(dir) {
+		t.Error("deveria achar a pasta no PATH")
+	}
+	in.PathEnv = `C:\Windows`
+	if in.OnPath(dir) {
+		t.Error("não deveria achar a pasta no PATH")
+	}
+	if where, line := in.PathHint(dir); where != "PATH do usuário" || line != dir {
+		t.Errorf("PathHint = %q, %q", where, line)
+	}
+	if added, err := in.AddToPath(dir); !added || err != nil || len(got) != 1 || got[0] != dir {
+		t.Errorf("AddToPath = %v, %v; chamadas %q", added, err, got)
+	}
+}
+
+func TestReplaceAndCleanupOld(t *testing.T) {
+	dir := t.TempDir()
+	src, dst := filepath.Join(dir, "novo"), filepath.Join(dir, "spotdown")
+	_ = os.WriteFile(src, []byte("v2"), 0o755)
+	_ = os.WriteFile(dst, []byte("v1"), 0o755)
+	if err := Replace(src, dst); err != nil {
+		t.Fatal(err)
+	}
+	if b, _ := os.ReadFile(dst); string(b) != "v2" {
+		t.Fatalf("dst = %q", b)
+	}
+	_ = os.WriteFile(dst+".old", []byte("v1"), 0o755)
+	CleanupOld(dst)
+	_, err := os.Stat(dst + ".old")
+	if runtime.GOOS == "windows" && !os.IsNotExist(err) {
+		t.Error(".old deveria ter sido apagado")
 	}
 }
