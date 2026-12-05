@@ -13,13 +13,18 @@ import (
 )
 
 // openBrowser abre o link no navegador padrão, sem deixar a saída do
-// xdg-open sujar o terminal (ou o painel da TUI).
+// xdg-open sujar o terminal (ou o painel da TUI). No Windows usa o
+// rundll32: "cmd /c start" cortaria a URL no primeiro "&".
 func openBrowser(link string) error {
-	bin := "xdg-open"
-	if runtime.GOOS == "darwin" {
-		bin = "open"
+	var cmd *exec.Cmd
+	switch runtime.GOOS {
+	case "darwin":
+		cmd = exec.Command("open", link)
+	case "windows":
+		cmd = exec.Command("rundll32", "url.dll,FileProtocolHandler", link)
+	default:
+		cmd = exec.Command("xdg-open", link)
 	}
-	cmd := exec.Command(bin, link)
 	cmd.Stdout, cmd.Stderr = io.Discard, io.Discard
 	if err := cmd.Start(); err != nil {
 		return err

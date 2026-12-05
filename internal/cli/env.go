@@ -6,6 +6,7 @@ package cli
 import (
 	"context"
 	"os"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -85,7 +86,7 @@ func Tilde(p string) string {
 	if p == home {
 		return "~"
 	}
-	if strings.HasPrefix(p, home+"/") {
+	if strings.HasPrefix(p, home+string(filepath.Separator)) {
 		return "~" + p[len(home):]
 	}
 	return p
