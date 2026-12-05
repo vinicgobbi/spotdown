@@ -14,7 +14,6 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
-	"syscall"
 	"time"
 )
 
@@ -92,6 +91,9 @@ func Fetch(ctx context.Context, o Options, url, dir string, progress func(float6
 
 	cmd := exec.CommandContext(ctx, o.bin(), args...)
 	gracefulCancel(cmd)
+	// O yt-dlp imprime o caminho final no stdout; no Windows, sem isso, sai na
+	// página de código do console e nomes com acento chegam corrompidos.
+	cmd.Env = append(os.Environ(), "PYTHONIOENCODING=utf-8")
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
 	stdout, err := cmd.StdoutPipe()
@@ -206,18 +208,6 @@ func ageDays(ver string, now time.Time) (int, bool) {
 		return 0, false
 	}
 	return int(now.Sub(t).Hours() / 24), true
-}
-
-// gracefulCancel faz o cancelamento mandar SIGTERM ao grupo de processos
-// (yt-dlp e o ffmpeg que ele chama) em vez de SIGKILL só no yt-dlp: o binário
-// oficial (PyInstaller) só apaga a pasta que extrai no /tmp se puder terminar
-// normalmente. Se não sair em 5 s, o Go mata de vez.
-func gracefulCancel(cmd *exec.Cmd) {
-	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
-	cmd.Cancel = func() error {
-		return syscall.Kill(-cmd.Process.Pid, syscall.SIGTERM)
-	}
-	cmd.WaitDelay = 5 * time.Second
 }
 
 // TempDir cria a pasta temporária de uma execução.
