@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"text/template"
@@ -74,8 +75,11 @@ func Default() Config {
 }
 
 // defaultMusicDir usa a pasta de música do XDG (xdg-user-dir MUSIC), com
-// ~/Music como reserva.
+// ~/Music como reserva (e direto no Windows e no macOS, onde é a pasta padrão).
 func defaultMusicDir() string {
+	if runtime.GOOS == "windows" || runtime.GOOS == "darwin" {
+		return "~/Music"
+	}
 	if out, err := exec.Command("xdg-user-dir", "MUSIC").Output(); err == nil {
 		if d := strings.TrimSpace(string(out)); d != "" {
 			if home, _ := os.UserHomeDir(); d != home {
