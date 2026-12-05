@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"strconv"
 	"strings"
 	"unicode"
@@ -31,6 +32,13 @@ const DefaultFile = "{artists} - {title}.{output-ext}"
 
 // maxComponent é o limite de bytes por componente na maioria dos sistemas de arquivos.
 const maxComponent = 255
+
+// windows liga o que só vale lá: "\" também separa pastas, caminhos começam
+// com letra de drive e alguns nomes (CON, NUL...) são reservados.
+const windows = runtime.GOOS == "windows"
+
+// isSep informa se r separa pastas no template.
+func isSep(r rune) bool { return r == '/' || (windows && r == '\\') }
 
 // Options ajusta a renderização.
 type Options struct {
@@ -114,7 +122,7 @@ func values(t track.Track, ext string) map[string]string {
 // acrescenta DefaultFile; sem {output-ext} → acrescenta ".{output-ext}".
 func Normalize(tpl string) string {
 	tpl = strings.TrimSpace(tpl)
-	if tpl == "" || strings.HasSuffix(tpl, "/") {
+	if tpl == "" || strings.HasSuffix(tpl, "/") || (windows && strings.HasSuffix(tpl, `\`)) {
 		tpl += DefaultFile
 	}
 	if !strings.Contains(tpl, "{output-ext}") {
@@ -169,8 +177,12 @@ func render(tpl string, vals map[string]string, o Options) (string, error) {
 		return "", err
 	}
 	tpl = expandHome(os.ExpandEnv(tpl))
+	// Letra de drive ("C:") ou compartilhamento ("\\pc\musica") no
+	// Windows; vazio nos outros sistemas.
+	vol := filepath.VolumeName(tpl)
+	tpl = tpl[len(vol):]
 	// Decidido pelo template: uma primeira variável vazia não torna o caminho absoluto.
-	abs := strings.HasPrefix(tpl, "/")
+	abs := tpl != "" && isSep(rune(tpl[0]))
 
 	out := placeholder.ReplaceAllStringFunc(tpl, func(s string) string {
 		m := placeholder.FindStringSubmatch(s)
@@ -183,7 +195,7 @@ func render(tpl string, vals map[string]string, o Options) (string, error) {
 		return cleanValue(v)
 	})
 
-	parts := strings.Split(out, "/")
+	parts := strings.FieldsFunc(out, isSep)
 	clean := make([]string, 0, len(parts))
 	for i, p := range parts {
 		p = cleanComponent(p, o.Restrict, i == len(parts)-1)
@@ -197,7 +209,10 @@ func render(tpl string, vals map[string]string, o Options) (string, error) {
 	}
 	path := filepath.Join(clean...)
 	if abs {
-		return "/" + path, nil
+		return vol + string(filepath.Separator) + path, nil
+	}
+	if vol != "" { // "C:pasta": relativo à pasta atual daquele drive
+		return vol + path, nil
 	}
 	if o.BaseDir != "" {
 		path = filepath.Join(expandHome(o.BaseDir), path)
@@ -210,7 +225,7 @@ func ExpandPath(p string) string { return expandHome(os.ExpandEnv(p)) }
 
 // expandHome troca "~" no início pelo diretório do usuário.
 func expandHome(p string) string {
-	if p != "~" && !strings.HasPrefix(p, "~/") {
+	if p != "~" && !strings.HasPrefix(p, "~/") && !(windows && strings.HasPrefix(p, `~\`)) {
 		return p
 	}
 	home, err := os.UserHomeDir()
@@ -253,6 +268,9 @@ func cleanComponent(p string, r Restrict, last bool) string {
 	if strings.HasPrefix(p, "..") {
 		p = strings.TrimLeft(p, ".")
 	}
+	if windows {
+		p = avoidReserved(p)
+	}
 	if len(p) <= maxComponent {
 		return p
 	}
@@ -269,6 +287,24 @@ func cleanComponent(p string, r Restrict, last bool) string {
 		cut--
 	}
 	return strings.TrimRight(base[:cut], ". ") + ext
+}
+
+// avoidReserved acrescenta "_" a nomes que o Windows reserva para
+// dispositivos, com ou sem extensão ("CON", "nul.mp3", "Com1"): um álbum
+// chamado "Aux" viraria uma pasta impossível de criar.
+func avoidReserved(p string) string {
+	base, ext, dot := strings.Cut(p, ".")
+	u := strings.ToUpper(base)
+	switch {
+	case u == "CON", u == "PRN", u == "AUX", u == "NUL":
+	case len(u) == 4 && (u[:3] == "COM" || u[:3] == "LPT") && u[3] >= '1' && u[3] <= '9':
+	default:
+		return p
+	}
+	if dot {
+		return base + "_." + ext
+	}
+	return base + "_"
 }
 
 // toASCII remove acentos (decompõe e descarta as marcas) e o que mais não for ASCII.

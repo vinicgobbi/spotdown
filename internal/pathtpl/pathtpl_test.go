@@ -47,8 +47,8 @@ func TestRender(t *testing.T) {
 		if err != nil {
 			t.Fatalf("%q: %v", c.tpl, err)
 		}
-		if got != c.want {
-			t.Errorf("%q:\n got %q\nwant %q", c.tpl, got, c.want)
+		if want := filepath.FromSlash(c.want); got != want {
+			t.Errorf("%q:\n got %q\nwant %q", c.tpl, got, want)
 		}
 	}
 }
@@ -59,7 +59,7 @@ func TestRenderSanitizes(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := "AC-DC/Ponto/Que Isso é bom.opus"; got != want {
+	if want := filepath.FromSlash("AC-DC/Ponto/Que Isso é bom.opus"); got != want {
 		t.Errorf("got %q, want %q", got, want)
 	}
 }
@@ -78,11 +78,11 @@ func TestRestrict(t *testing.T) {
 
 func TestBaseDirAndHome(t *testing.T) {
 	got, _ := Render("{title}", sample, "mp3", Options{BaseDir: "/musica"})
-	if want := "/musica/Never Gonna Give You Up.mp3"; got != want {
+	if want := filepath.FromSlash("/musica/Never Gonna Give You Up.mp3"); got != want {
 		t.Errorf("got %q, want %q", got, want)
 	}
 	got, _ = Render("/abs/{title}", sample, "mp3", Options{BaseDir: "/musica"})
-	if want := "/abs/Never Gonna Give You Up.mp3"; got != want {
+	if want := filepath.FromSlash("/abs/Never Gonna Give You Up.mp3"); got != want {
 		t.Errorf("got %q, want %q", got, want)
 	}
 	home, _ := os.UserHomeDir()
@@ -109,5 +109,17 @@ func TestValidate(t *testing.T) {
 	}
 	if err := Validate("{track-number:02}/{title}"); err != nil {
 		t.Error(err)
+	}
+}
+
+func TestAvoidReserved(t *testing.T) {
+	cases := map[string]string{
+		"CON": "CON_", "nul.mp3": "nul_.mp3", "Com1": "Com1_", "LPT9.m3u8": "LPT9_.m3u8",
+		"Aux": "Aux_", "Console": "Console", "COM0": "COM0", "Con Air.mp3": "Con Air.mp3",
+	}
+	for in, want := range cases {
+		if got := avoidReserved(in); got != want {
+			t.Errorf("%q: got %q, want %q", in, got, want)
+		}
 	}
 }
