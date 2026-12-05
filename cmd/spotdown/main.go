@@ -62,8 +62,8 @@ func parseFlags(o *options) (urls []string) {
 	fs.BoolVar(&o.dryRun, "dry-run", false, "só listar as faixas e os caminhos que seriam gerados, sem baixar")
 	fs.BoolVar(&o.login, "login", false, "entrar com a conta do Spotify (playlists suas ou colaborativas sem o limite de 100 faixas) e sair")
 	fs.BoolVar(&o.logout, "logout", false, "apagar o login do Spotify e sair")
-	fs.BoolVar(&o.install, "install", false, "instalar este binário em ~/.local/bin (no PATH, sem sudo) e sair")
-	fs.BoolVar(&o.addPath, "add-to-path", false, "com --install: acrescentar ~/.local/bin ao PATH no arquivo do shell sem perguntar")
+	fs.BoolVar(&o.install, "install", false, "instalar este binário na pasta de programas do usuário (~/.local/bin; no Windows, %LOCALAPPDATA%\\Programs\\spotdown), no PATH, e sair")
+	fs.BoolVar(&o.addPath, "add-to-path", false, "com --install: acrescentar a pasta ao PATH (no arquivo do shell, ou no PATH do usuário no Windows) sem perguntar")
 	fs.BoolVar(&o.update, "update", false, "baixar e instalar a versão mais nova e sair")
 	fs.BoolVar(&o.checkUpd, "check-update", false, "só verificar se há versão nova e sair")
 	fs.BoolVar(&o.save, "save-config", false, "gravar as opções passadas por flag no arquivo de configuração")
@@ -150,6 +150,7 @@ func run() int {
 	o.cfg.ApplyEnv()
 
 	env := &cli.Env{UI: ui.New(), Cfg: o.cfg, File: file, ConfigPath: o.configPath, Version: version}
+	cli.CleanupOld(env)
 
 	if o.install || o.update || o.checkUpd {
 		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)

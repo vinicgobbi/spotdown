@@ -17,22 +17,29 @@ import (
 	"github.com/vinicgobbi/spotdown/internal/update"
 )
 
-// fakeInstall aponta o instalador para uma home temporária com um binário falso.
-func fakeInstall(t *testing.T, env *Env) *install.Installer {
+// fakeInstall aponta o instalador para uma home temporária com um binário
+// falso, no sistema em que o teste roda. No Windows, o PATH do usuário
+// também é falso: as pastas acrescentadas vão para userPath.
+func fakeInstall(t *testing.T, env *Env) (in *install.Installer, userPath *[]string) {
 	t.Helper()
 	home := t.TempDir()
-	self := filepath.Join(t.TempDir(), "spotdown-linux-amd64")
+	self := filepath.Join(t.TempDir(), "spotdown-"+runtime.GOOS+"-"+runtime.GOARCH)
 	if err := os.WriteFile(self, []byte("v0.1.0"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	in := &install.Installer{GOOS: "linux", Home: home, Self: self, PathEnv: "/usr/bin", Shell: "/bin/bash"}
+	userPath = new([]string)
+	in = &install.Installer{
+		GOOS: runtime.GOOS, Home: home, Self: self, Shell: "/bin/bash",
+		PathEnv: filepath.Join(home, "outra"), AppLocal: filepath.Join(home, "AppData", "Local"),
+		UserPath: func(dir string) (bool, error) { *userPath = append(*userPath, dir); return true, nil },
+	}
 	env.NewInstaller = func() (*install.Installer, error) { return in, nil }
-	return in
+	return in, userPath
 }
 
 func TestInstallAddsToPathAndHidesItem(t *testing.T) {
-	env, out := testEnv(t, "y\n") // confirma acrescentar ao .bashrc
-	in := fakeInstall(t, env)
+	env, out := testEnv(t, "y\n") // confirma acrescentar ao PATH
+	in, userPath := fakeInstall(t, env)
 	if !hasItem(env, "Instalar no PATH") {
 		t.Fatal("item de instalar deveria aparecer antes")
 	}
@@ -42,12 +49,18 @@ func TestInstallAddsToPathAndHidesItem(t *testing.T) {
 	if b, _ := os.ReadFile(in.Target()); string(b) != "v0.1.0" {
 		t.Fatalf("binário instalado: %q", b)
 	}
-	rc, _ := os.ReadFile(filepath.Join(in.Home, ".bashrc"))
-	if !strings.Contains(string(rc), `export PATH="$HOME/.local/bin:$PATH"`) {
-		t.Fatalf(".bashrc:\n%s", rc)
+	if runtime.GOOS == "windows" {
+		if len(*userPath) != 1 || (*userPath)[0] != in.DefaultDir() {
+			t.Fatalf("PATH do usuário: %q", *userPath)
+		}
+	} else {
+		rc, _ := os.ReadFile(filepath.Join(in.Home, ".bashrc"))
+		if !strings.Contains(string(rc), `export PATH="$HOME/.local/bin:$PATH"`) {
+			t.Fatalf(".bashrc:\n%s", rc)
+		}
 	}
 	// Agora rodando o instalado, com o PATH já valendo: o item some.
-	in.Self, in.PathEnv = in.Target(), in.DefaultDir()+":/usr/bin"
+	in.Self, in.PathEnv = in.Target(), in.DefaultDir()+string(os.PathListSeparator)+in.PathEnv
 	if hasItem(env, "Instalar no PATH") || !hasItem(env, "Procurar atualizações") {
 		t.Error("depois de instalado, só a atualização deveria ficar")
 	}
@@ -91,7 +104,7 @@ func fakeGitHub(t *testing.T, tag string, bin []byte) update.Client {
 func TestUpdateReplacesInstalledBinary(t *testing.T) {
 	env, out := testEnv(t, "")
 	env.Version = "v0.1.0"
-	in := fakeInstall(t, env)
+	in, _ := fakeInstall(t, env)
 	if _, _, err := in.Copy(); err != nil {
 		t.Fatal(err)
 	}

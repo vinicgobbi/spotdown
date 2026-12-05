@@ -49,6 +49,14 @@ func (e *Env) Installed() bool {
 	return err != nil || in.Installed() // sem como saber: não oferece
 }
 
+// CleanupOld apaga o binário antigo que uma atualização ou instalação deixou
+// como .old no Windows (lá, o .exe em uso só pode ser renomeado).
+func CleanupOld(env *Env) {
+	if in, err := env.installer(); err == nil {
+		install.CleanupOld(in.Target(), in.Self)
+	}
+}
+
 // AutoCheckUpdate consulta o GitHub no máximo uma vez por dia (e só em
 // builds de release) e guarda a versão nova em UpdateAvailable. Falhas são
 // silenciosas: nunca atrapalham o que o usuário foi fazer.
@@ -65,8 +73,10 @@ func AutoCheckUpdate(env *Env) {
 	}
 }
 
-// Install copia este binário para ~/.local/bin/spotdown e garante o PATH
-// (perguntando antes de mexer no arquivo do shell, a não ser com yes).
+// Install copia este binário para a pasta de programas do usuário
+// (~/.local/bin, ou %LOCALAPPDATA%\Programs\spotdown no Windows) e garante o
+// PATH, perguntando antes de mexer no arquivo do shell ou no PATH do usuário,
+// a não ser com yes.
 func Install(env *Env, yes bool) error {
 	u := env.UI
 	in, err := env.installer()
@@ -87,29 +97,33 @@ func Install(env *Env, yes bool) error {
 		u.Println("Pronto: rode `spotdown` em qualquer terminal.")
 		return nil
 	}
-	file, line := in.ShellRC(dir)
+	where, line := in.PathHint(dir)
 	if !yes {
 		if !u.Interactive {
-			u.Warn("%s não está no PATH. Adicione ao %s:\n    %s", Tilde(dir), Tilde(file), line)
+			u.Warn("%s não está no PATH. Adicione ao %s:\n    %s", Tilde(dir), Tilde(where), line)
 			return nil
 		}
-		ok, err := u.ConfirmDefault(Tilde(dir)+" não está no PATH. Adicionar ao "+Tilde(file)+"?", line, true)
+		ok, err := u.ConfirmDefault(Tilde(dir)+" não está no PATH. Adicionar ao "+Tilde(where)+"?", line, true)
 		if err != nil {
 			return err
 		}
 		if !ok {
-			u.Warn("Adicione manualmente ao %s:\n    %s", Tilde(file), line)
+			u.Warn("Adicione manualmente ao %s:\n    %s", Tilde(where), line)
 			return nil
 		}
 	}
-	added, err := install.AddToShellRC(file, line)
+	added, err := in.AddToPath(dir)
 	if err != nil {
 		return err
 	}
 	if added {
-		u.OK("Adicionado ao %s.", Tilde(file))
+		u.OK("Adicionado ao %s.", Tilde(where))
 	}
-	u.Println("Abra um terminal novo (ou rode `source " + Tilde(file) + "`) para o PATH valer.")
+	if in.GOOS == "windows" {
+		u.Println("Abra um terminal novo para o PATH valer.")
+	} else {
+		u.Println("Abra um terminal novo (ou rode `source " + Tilde(where) + "`) para o PATH valer.")
+	}
 	return nil
 }
 
@@ -141,7 +155,7 @@ func applyUpdate(ctx context.Context, env *Env, r update.Release) (string, error
 	if err != nil {
 		return "", err
 	}
-	if err := os.Rename(tmp, target); err != nil {
+	if err := install.Replace(tmp, target); err != nil {
 		_ = os.Remove(tmp)
 		return "", fmt.Errorf("substituindo %s: %w", target, err)
 	}

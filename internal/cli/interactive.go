@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 
@@ -227,16 +228,24 @@ func installItem(env *Env) tui.Item {
 			if err != nil {
 				return err.Error()
 			}
-			file, line := in.ShellRC(in.DefaultDir())
-			return "Copia este binário para " + Tilde(in.Target()) + " (sem sudo), para rodar `spotdown` de qualquer terminal.\n\n" +
+			where, line := in.PathHint(in.DefaultDir())
+			return "Copia este binário para " + Tilde(in.Target()) + " (sem sudo nem admin), para rodar `spotdown` de qualquer terminal.\n\n" +
 				tui.Capture(env.UI, func() {
 					env.UI.KV([2]string{"Este binário", Tilde(in.Self)}, [2]string{"Destino", Tilde(in.Target())})
 				}) +
-				"\n\nSe " + Tilde(in.DefaultDir()) + " não estiver no PATH, pergunta antes de acrescentar ao " + Tilde(file) + ":\n  " + line +
+				"\n\nSe " + Tilde(in.DefaultDir()) + " não estiver no PATH, pergunta antes de acrescentar ao " + Tilde(where) + ":\n  " + line +
 				"\n\nDepois de instalado, este item some. Rodar de novo uma versão mais nova atualiza a instalação."
 		},
-		CLI: "./spotdown-linux-amd64 --install",
+		CLI: installCLI(),
 	}
+}
+
+// installCLI é o comando de instalação, com o nome do asset da release.
+func installCLI() string {
+	if runtime.GOOS == "windows" {
+		return `.\spotdown-windows-` + runtime.GOARCH + ".exe --install"
+	}
+	return "./spotdown-" + runtime.GOOS + "-" + runtime.GOARCH + " --install"
 }
 
 func updateItem(env *Env) tui.Item {
