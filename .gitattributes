@@ -1,0 +1,9 @@
+# Fim de linha LF em todo texto, também nos checkouts do Windows: o gofmt
+# (e o staticcheck) acusam arquivos .go com CRLF como mal formatados.
+* text=auto eol=lf
+
+# Binários: nunca converter.
+*.exe binary
+*.png binary
+*.jpg binary
+*.mp3 binary
