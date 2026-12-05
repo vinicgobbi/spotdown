@@ -62,7 +62,7 @@ func TestPathSavesAndValidates(t *testing.T) {
 	if !strings.Contains(out.String(), "variável desconhecida {artista}") {
 		t.Fatalf("sem erro de validação:\n%s", out)
 	}
-	if !strings.Contains(out.String(), "/m/Rick Astley/01 Never Gonna Give You Up.mp3") {
+	if !strings.Contains(out.String(), filepath.FromSlash("/m/Rick Astley/01 Never Gonna Give You Up.mp3")) {
 		t.Fatalf("sem prévia do caminho:\n%s", out)
 	}
 }
@@ -75,7 +75,7 @@ func TestM3UOnAndOff(t *testing.T) {
 	if c := reload(t, env); !c.M3U || c.M3UName != "Playlists/{list-name}" || c.M3UAbsolute {
 		t.Fatalf("%+v", c)
 	}
-	if !strings.Contains(out.String(), "/musica/Playlists/Minha playlist.m3u8") {
+	if !strings.Contains(out.String(), filepath.FromSlash("/musica/Playlists/Minha playlist.m3u8")) {
 		t.Fatalf("saída:\n%s", out)
 	}
 

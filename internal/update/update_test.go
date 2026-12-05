@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -53,7 +54,12 @@ func TestLatestAndDownload(t *testing.T) {
 	}
 	got, _ := os.ReadFile(path)
 	fi, _ := os.Stat(path)
-	if string(got) != string(bin) || fi.Mode().Perm() != 0o755 || filepath.Dir(path) != dir {
+	// O Windows não tem bit de execução: lá só se confere que não é somente leitura.
+	perm := os.FileMode(0o755)
+	if runtime.GOOS == "windows" {
+		perm = 0o666
+	}
+	if string(got) != string(bin) || fi.Mode().Perm() != perm || filepath.Dir(path) != dir {
 		t.Fatalf("downloaded %q mode %v at %s", got, fi.Mode(), path)
 	}
 	if _, err := c.Download(context.Background(), r, "deploy-dev-linux-amd64", dir); err == nil {

@@ -27,7 +27,7 @@ func TestPlanDedupesAndAvoidsCollisions(t *testing.T) {
 	if len(jobs) != 2 {
 		t.Fatalf("jobs=%d", len(jobs))
 	}
-	if jobs[0].Path != "/m/Mesmo Nome.mp3" || jobs[1].Path != "/m/Mesmo nome (2).mp3" {
+	if jobs[0].Path != filepath.FromSlash("/m/Mesmo Nome.mp3") || jobs[1].Path != filepath.FromSlash("/m/Mesmo nome (2).mp3") {
 		t.Errorf("paths: %q %q", jobs[0].Path, jobs[1].Path)
 	}
 }

@@ -46,7 +46,7 @@ func TestMergeWhenNameHasNoListVar(t *testing.T) {
 		t.Fatal(err)
 	}
 	got, _ := os.ReadFile(paths[0])
-	if len(paths) != 1 || !strings.Contains(string(got), filepath.Join(dir, "x.mp3")) || !strings.Contains(string(got), filepath.Join(dir, "y.mp3")) {
+	if len(paths) != 1 || !strings.Contains(string(got), filepath.ToSlash(filepath.Join(dir, "x.mp3"))) || !strings.Contains(string(got), filepath.ToSlash(filepath.Join(dir, "y.mp3"))) {
 		t.Errorf("paths=%q\n%s", paths, got)
 	}
 }

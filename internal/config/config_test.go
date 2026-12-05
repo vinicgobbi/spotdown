@@ -3,6 +3,7 @@ package config
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 )
 
@@ -15,7 +16,9 @@ func TestLoadCreatesAndRoundTrips(t *testing.T) {
 	if err := cfg.Validate(); err != nil {
 		t.Fatalf("padrões inválidos: %v", err)
 	}
-	if st, _ := os.Stat(path); st.Mode().Perm() != 0o600 {
+	// No Windows não há modo Unix: lá o arquivo fica protegido pela ACL da
+	// pasta do usuário (%AppData%).
+	if st, _ := os.Stat(path); runtime.GOOS != "windows" && st.Mode().Perm() != 0o600 {
 		t.Errorf("permissão %v", st.Mode().Perm())
 	}
 
