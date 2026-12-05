@@ -1,3 +1,20 @@
+## v0.7.0 (2026-12-05)
+
+### Feat
+
+- **cli**: instalação e atualização pelo PATH do usuário no Windows
+- **install**: instala e troca o binário no Windows
+
+### Fix
+
+- **install**: compara caminhos resolvidos para achar o binário instalado
+- **install**: expande só o ~ inicial ao procurar a pasta no PATH
+- **config**: usa ~/Music como pasta padrão no Windows e no macOS
+- **cli**: abre o navegador e abrevia caminhos no Windows
+- **pathtpl**: aceita barra invertida, drive e nomes reservados no Windows
+- **engine**: move o arquivo entre discos diferentes no Windows
+- **download**: cancela o yt-dlp com CTRL_BREAK no Windows
+
 ## v0.6.0 (2026-10-25)
 
 ### Feat
